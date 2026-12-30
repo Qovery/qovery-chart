@@ -53,10 +53,18 @@ spec:
   provider:
     type: Kubernetes
     kubernetes:
+      envoyDeployment:
+        container:
+          image: {{ .Values.envoyImage | quote }}
+          {{- with dig "container" "resources" (dict) .Values.envoyProxy.qoveryPublic.provider.kubernetes.envoyDeployment }}
+          resources: {{- toYaml . | nindent 12 }}
+          {{- end }}
       {{- with .Values.envoyProxy.qoveryPublic.provider.kubernetes.envoyDeployment }}
+        {{- with .strategy }}
+        strategy: {{- toYaml . | nindent 10 }}
+        {{- end }}
         {{- $pod := .pod }}
         {{- if or $pod.affinity $pod.topologySpreadConstraints $pod.tolerations }}
-      envoyDeployment:
         pod:
           {{- if $pod.affinity }}
           affinity: {{- toYaml $pod.affinity | nindent 12 }}

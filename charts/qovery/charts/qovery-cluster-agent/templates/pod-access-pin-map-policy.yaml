@@ -1,0 +1,103 @@
+{{- if .Values.podAccess.enabled }}
+# Guards the pin map the pin policy reads. No params, so no param cache to freeze: Helm may delete it like any object.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: qovery-pod-access-pin-map
+  labels:
+    {{- include "qovery-cluster-agent.labels" . | nindent 4 }}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    namespaceSelector:
+      matchExpressions:
+        - key: qovery.com/environment-id
+          operator: Exists
+    # The new or the old object carries the label, so a delete through a DeleteCollection is seen too, while other
+    # ConfigMap writes skip this policy and its namespace lookup, which can fail on 1.30 and 1.31.
+    objectSelector:
+      matchExpressions:
+        - key: qovery.com/pod-access
+          operator: Exists
+    # No resourceNames: a DeleteCollection reaches admission without the object's name.
+    resourceRules:
+      - apiGroups:
+          - ""
+        apiVersions:
+          - v1
+        operations:
+          - CREATE
+          - UPDATE
+          - DELETE
+        resources:
+          - configmaps
+  matchConditions:
+    - name: pin-map
+      expression: >-
+        request.operation == 'DELETE' ?
+        (oldObject != null && has(oldObject.metadata) && has(oldObject.metadata.name) &&
+        oldObject.metadata.name == 'qovery-pod-access-pins') :
+        (object != null && has(object.metadata) && has(object.metadata.name) &&
+        object.metadata.name == 'qovery-pod-access-pins')
+  variables:
+    # Whoever may delete this policy could lift the guard anyway: cluster admins, the engine among them.
+    - name: mayLiftTheGuard
+      expression: >-
+        authorizer.group('admissionregistration.k8s.io').resource('validatingadmissionpolicies')
+        .name('qovery-pod-access-pin-map').check('delete').allowed()
+    - name: isClusterAgent
+      expression: >-
+        request.userInfo.username == 'system:serviceaccount:{{ .Release.Namespace }}:{{ include "qovery-cluster-agent.serviceAccountName" . }}'
+    # The namespace controller empties a namespace being deleted. It runs as the controller manager itself when the
+    # controller manager doesn't use one ServiceAccount per controller.
+    - name: namespaceControllerCleanup
+      expression: >-
+        has(namespaceObject.status) && has(namespaceObject.status.phase) && namespaceObject.status.phase == 'Terminating' &&
+        request.userInfo.username in ['system:serviceaccount:kube-system:namespace-controller', 'system:kube-controller-manager']
+    - name: pinsUnchanged
+      expression: >-
+        request.operation != 'UPDATE' ||
+        ((has(object.data) ? object.data : {}) == (has(oldObject.data) ? oldObject.data : {}) &&
+        (has(object.binaryData) ? object.binaryData : {}) == (has(oldObject.binaryData) ? oldObject.binaryData : {}))
+    # The engine applies the map with this label and the cluster agent issues nothing without it.
+    - name: podAccessLabelUnchanged
+      expression: >-
+        request.operation != 'UPDATE' ||
+        ((has(object.metadata.labels) && 'qovery.com/pod-access' in object.metadata.labels) ?
+        object.metadata.labels['qovery.com/pod-access'] : '') ==
+        ((has(oldObject.metadata.labels) && 'qovery.com/pod-access' in oldObject.metadata.labels) ?
+        oldObject.metadata.labels['qovery.com/pod-access'] : '')
+    - name: orphansDependents
+      expression: >-
+        request.operation == 'DELETE' && has(request.options) && request.options != null &&
+        ((has(request.options.propagationPolicy) && request.options.propagationPolicy == 'Orphan') ||
+        (has(request.options.orphanDependents) && request.options.orphanDependents == true))
+  validations:
+    - expression: "request.operation != 'CREATE' || variables.mayLiftTheGuard"
+      message: "Only the Qovery engine or a cluster admin creates the pod access pin map."
+      reason: Forbidden
+    - expression: "variables.pinsUnchanged || variables.isClusterAgent || variables.mayLiftTheGuard"
+      message: "Only the Qovery cluster agent, the engine or a cluster admin changes the pod access pins."
+      reason: Forbidden
+    - expression: "variables.podAccessLabelUnchanged || variables.isClusterAgent || variables.mayLiftTheGuard"
+      message: "Only the Qovery cluster agent, the engine or a cluster admin changes the pod access label."
+      reason: Forbidden
+    - expression: "request.operation != 'DELETE' || variables.namespaceControllerCleanup || variables.mayLiftTheGuard"
+      message: "Only the Qovery engine or a cluster admin deletes the pod access pin map."
+      reason: Forbidden
+    # Orphaned identities would outlive the pins that limit them to one pod.
+    - expression: "variables.namespaceControllerCleanup || !variables.orphansDependents"
+      message: "The pod access pin map can't be deleted with orphan propagation."
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: qovery-pod-access-pin-map
+  labels:
+    {{- include "qovery-cluster-agent.labels" . | nindent 4 }}
+spec:
+  policyName: qovery-pod-access-pin-map
+  validationActions:
+    - Deny
+{{- end }}

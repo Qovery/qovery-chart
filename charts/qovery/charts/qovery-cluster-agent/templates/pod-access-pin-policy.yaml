@@ -1,0 +1,70 @@
+{{- if .Values.podAccess.enabled }}
+# Kept by Helm, never a hook, never renamed, paramKind never changed: until Kubernetes 8c5cce6052, removing the last
+# ConfigMap-param binding freezes the API server's ConfigMap cache, and later pin maps read as missing (Allow).
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: qovery-pod-access-pin
+  labels:
+    {{- include "qovery-cluster-agent.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  failurePolicy: Fail
+  paramKind:
+    apiVersion: v1
+    kind: ConfigMap
+  matchConstraints:
+    namespaceSelector:
+      matchExpressions:
+        - key: qovery.com/environment-id
+          operator: Exists
+    resourceRules:
+      - apiGroups:
+          - ""
+        apiVersions:
+          - v1
+        operations:
+          - CONNECT
+        resources:
+          - pods/exec
+          - pods/attach
+          - pods/portforward
+  # The username only: under failurePolicy Fail, an evaluation error would refuse every exec of the namespace.
+  matchConditions:
+    - name: pod-access-identity
+      expression: >-
+        has(request.userInfo.username) &&
+        request.userInfo.username.matches('^system:serviceaccount:[^:]+:qovery-pod-(exec|portforward)$')
+  validations:
+    # The cluster agent pins each credential: key "<jti>", value "<pod name>/<expiry in unix seconds>".
+    - expression: >-
+        has(request.userInfo.extra) &&
+        'authentication.kubernetes.io/credential-id' in request.userInfo.extra &&
+        request.userInfo.extra['authentication.kubernetes.io/credential-id'].exists(credentialId,
+          credentialId.startsWith('JTI=') &&
+          has(params.data) &&
+          credentialId.substring(4) in params.data &&
+          params.data[credentialId.substring(4)].startsWith(request.name + '/'))
+      message: "This credential is not pinned to this pod."
+      reason: Forbidden
+---
+# Kept by Helm like its policy, for the same reason.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: qovery-pod-access-pin
+  labels:
+    {{- include "qovery-cluster-agent.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  policyName: qovery-pod-access-pin
+  validationActions:
+    - Deny
+  paramRef:
+    name: qovery-pod-access-pins
+    # The pod access identities are owned by the pin map and go with it. Deny would refuse every caller's
+    # exec in a namespace without the map, the relay's included.
+    parameterNotFoundAction: Allow
+{{- end }}

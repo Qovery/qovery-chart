@@ -1,0 +1,49 @@
+{{- if .Values.podAccess.enabled }}
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: qovery-pod-access-legacy-token
+  labels:
+    {{- include "qovery-cluster-agent.labels" . | nindent 4 }}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    # Environment namespaces only: under failurePolicy Fail, any error here refuses the Secret write.
+    namespaceSelector:
+      matchExpressions:
+        - key: qovery.com/environment-id
+          operator: Exists
+    resourceRules:
+      - apiGroups:
+          - ""
+        apiVersions:
+          - v1
+        operations:
+          - CREATE
+          - UPDATE
+        resources:
+          - secrets
+  # Evaluated on every Secret write of these namespaces: every access is guarded, since an error refuses the write.
+  matchConditions:
+    - name: pod-access-legacy-token
+      expression: >-
+        has(object.type) && object.type == 'kubernetes.io/service-account-token' &&
+        has(object.metadata) && has(object.metadata.annotations) &&
+        'kubernetes.io/service-account.name' in object.metadata.annotations &&
+        object.metadata.annotations['kubernetes.io/service-account.name'] in ['qovery-pod-exec', 'qovery-pod-portforward']
+  validations:
+    - expression: "false"
+      message: "A Secret token for a Qovery pod access identity is not allowed."
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: qovery-pod-access-legacy-token
+  labels:
+    {{- include "qovery-cluster-agent.labels" . | nindent 4 }}
+spec:
+  policyName: qovery-pod-access-legacy-token
+  validationActions:
+    - Deny
+{{- end }}

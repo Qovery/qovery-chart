@@ -42,7 +42,16 @@ spec:
             - name: https
               containerPort: 443
               protocol: TCP
+          startupProbe:
+            timeoutSeconds: 5
+            periodSeconds: 5
+            failureThreshold: 24
+            httpGet:
+              scheme: HTTPS
+              path: /healthz
+              port: https
           livenessProbe:
+            timeoutSeconds: 5
             httpGet:
               scheme: HTTPS
               path: /healthz

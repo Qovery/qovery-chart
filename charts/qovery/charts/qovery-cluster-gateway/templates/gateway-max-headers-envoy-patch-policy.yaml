@@ -1,0 +1,32 @@
+{{- $publicGateway := .Values.gateway.qoveryPublic | default dict }}
+{{- $maxRequestHeadersCount := get ($publicGateway.headers | default dict) "maxRequestHeadersCount" }}
+{{- if and $publicGateway.enable $maxRequestHeadersCount }}
+{{/*
+ClientTrafficPolicy has no field for Envoy's max_headers_count, so patch the
+HTTP connection manager of each public listener. The patch adds to
+common_http_protocol_options, which Envoy Gateway renders for the
+ClientTrafficPolicy's headers.withUnderscoresAction: keep that field set.
+*/}}
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: EnvoyPatchPolicy
+metadata:
+  name: qovery-cluster-public-gateway-max-headers-patch
+  namespace: {{ include "qoveryClusterGateway.publicGatewayNamespace" . }}
+spec:
+  targetRef:
+    group: gateway.networking.k8s.io
+    kind: Gateway
+    name: qovery-cluster-public-gateway
+  type: JSONPatch
+  jsonPatches:
+    {{- range $listener := list "http" "https" }}
+    - type: type.googleapis.com/envoy.config.listener.v3.Listener
+      name: {{ include "qoveryClusterGateway.publicGatewayListenerName" (dict "context" $ "listener" $listener) }}
+      operation:
+        op: add
+        jsonPath: "$..filters[?@.name == 'envoy.filters.network.http_connection_manager'].typed_config.common_http_protocol_options"
+        path: /max_headers_count
+        value: {{ int $maxRequestHeadersCount }}
+    {{- end }}
+{{- end }}
