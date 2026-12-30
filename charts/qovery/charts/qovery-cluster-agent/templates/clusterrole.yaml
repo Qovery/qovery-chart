@@ -69,6 +69,7 @@ rules:
       - karpenter.sh
     resources:
       - nodepools
+      - nodeclaims
     verbs:
       - get
       - list
@@ -100,4 +101,44 @@ rules:
       - "impersonate"
     resourceNames:
       - "qovery-readonly"
+{{- if .Values.podAccess.enabled }}
+  - apiGroups:
+      - ""
+    resources:
+      - serviceaccounts/token
+    resourceNames:
+      - qovery-pod-exec
+      - qovery-pod-portforward
+    verbs:
+      - create
+  - apiGroups:
+      - ""
+    resources:
+      - serviceaccounts
+    resourceNames:
+      - qovery-pod-exec
+      - qovery-pod-portforward
+    verbs:
+      - get
+  - apiGroups:
+      - ""
+    resources:
+      - configmaps
+    resourceNames:
+      - qovery-pod-access-pins
+    verbs:
+      - patch
+  - apiGroups:
+      - admissionregistration.k8s.io
+    resources:
+      - validatingadmissionpolicies
+      - validatingadmissionpolicybindings
+    resourceNames:
+      - qovery-pod-access-pin
+      - qovery-pod-access-token
+      - qovery-pod-access-legacy-token
+      - qovery-pod-access-pin-map
+    verbs:
+      - get
+{{- end }}
 {{- end }}

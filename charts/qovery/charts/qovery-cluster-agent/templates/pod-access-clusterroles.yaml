@@ -1,0 +1,32 @@
+{{- if and .Values.podAccess.enabled .Values.rbac.create .Values.rbac.clusterRole }}
+# Bound in each environment namespace by the engine; one subresource each, so one action per credential.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: qovery-pod-exec
+  labels:
+    {{- include "qovery-cluster-agent.labels" . | nindent 4 }}
+rules:
+  - apiGroups:
+      - ""
+    resources:
+      - pods/exec
+    verbs:
+      - create
+      - get
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: qovery-pod-portforward
+  labels:
+    {{- include "qovery-cluster-agent.labels" . | nindent 4 }}
+rules:
+  - apiGroups:
+      - ""
+    resources:
+      - pods/portforward
+    verbs:
+      - create
+      - get
+{{- end }}

@@ -1,0 +1,58 @@
+{{- if .Values.podAccess.enabled }}
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: qovery-pod-access-token
+  labels:
+    {{- include "qovery-cluster-agent.labels" . | nindent 4 }}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups:
+          - ""
+        apiVersions:
+          - v1
+        operations:
+          - CREATE
+        resources:
+          - serviceaccounts/token
+        resourceNames:
+          - qovery-pod-exec
+          - qovery-pod-portforward
+  validations:
+    - expression: >-
+        request.userInfo.username == 'system:serviceaccount:{{ .Release.Namespace }}:{{ include "qovery-cluster-agent.serviceAccountName" . }}'
+      message: "Only the Qovery cluster agent may request a token for a pod access identity."
+      reason: Forbidden
+    - expression: >-
+        has(object.spec.expirationSeconds) && object.spec.expirationSeconds != null &&
+        object.spec.expirationSeconds <= 3600
+      message: "A pod access token lasts 3600 seconds at most."
+      reason: Forbidden
+    # The API server fills empty audiences with its own before this check runs.
+    - expression: >-
+        has(object.spec.audiences) && object.spec.audiences != null &&
+        object.spec.audiences.all(audience, audience in {{ toJson .Values.podAccess.apiServerAudiences }})
+      message: "A pod access token is only valid for the cluster's API server."
+      reason: Forbidden
+    - expression: >-
+        !has(object.spec.boundObjectRef) || object.spec.boundObjectRef == null
+      message: "A pod access token is not bound to an object."
+      reason: Forbidden
+    - expression: >-
+        has(namespaceObject.metadata.labels) && 'qovery.com/environment-id' in namespaceObject.metadata.labels
+      message: "A pod access token is only issued in a Qovery environment namespace."
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: qovery-pod-access-token
+  labels:
+    {{- include "qovery-cluster-agent.labels" . | nindent 4 }}
+spec:
+  policyName: qovery-pod-access-token
+  validationActions:
+    - Deny
+{{- end }}

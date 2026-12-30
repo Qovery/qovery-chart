@@ -107,6 +107,7 @@ qovery-engine:
     GRPC_SERVER: *engineGatewayUrl
     LIB_ROOT_DIR: /home/qovery/lib
     ORGANIZATION_ID: *organizationId
+    REDACT_SECRETS_IN_LOGS: 'true'
 envoy-gateway-crd:
   crds:
     gatewayAPI:
@@ -120,6 +121,8 @@ envoy-gateway:
     envoyGateway:
       gateway:
         controllerName: qovery.com/gateway-controller
+      extensionApis:
+        enableLua: true
       logging:
         level:
           default: warn
@@ -230,6 +233,10 @@ external-dns:
     create: false
   # Make external DNS ignore this ingress https://github.com/kubernetes-sigs/external-dns/issues/1910#issuecomment-976371247
   annotationFilter: "external-dns.alpha.kubernetes.io/exclude notin (true)"
+  # Since v0.22.0 External DNS reads `external-dns.kubernetes.io/` annotations by default. Qovery objects use
+  # the alpha prefix, so without this pin, `policy: sync` deletes every record published through a hostname
+  # annotation. Never add `--enable-legacy-annotation-prefix`: External DNS refuses it with this prefix.
+  annotationPrefix: "external-dns.alpha.kubernetes.io/"
   # set domainFilters to the domain you want to manage
   domainFilters: [*rootDomain]
   triggerLoopOnEvent: true
@@ -257,6 +264,10 @@ external-dns:
   # remove if you don't want to use a custom image
   image:
     repository: public.ecr.aws/r3m4q3r9/pub-mirror-external-dns
+    # HACK(QOV-2498): chart 1.21.1 ships v0.21.0 and no chart release ships v0.24.0 yet
+    # (https://github.com/kubernetes-sigs/external-dns/issues/6840). Remove `tag` once the chart is bumped to
+    # a release whose appVersion is at least 0.24.0.
+    tag: v0.24.0
   # set the provider to use (pdns for Qovery DNS demo)
   provider:
     name: pdns

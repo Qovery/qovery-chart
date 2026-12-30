@@ -25,12 +25,12 @@ dependencies:
 - name: gateway-crds-helm
   alias: envoy-gateway-crd
   condition: services.ingress.envoy-gateway-crd.enabled
-  version: v1.8.3
+  version: v1.9.4
   repository: file://charts/envoy-gateway-crd
 - name: gateway-helm
   alias: envoy-gateway
   condition: services.ingress.envoy-gateway.enabled
-  version: v1.8.3
+  version: v1.9.4
   repository: file://charts/envoy-gateway
 - name: qovery-gateway-class
   condition: services.ingress.qovery-gateway-class.enabled
@@ -46,7 +46,7 @@ dependencies:
   repository: file://charts/external-dns
 - name: alloy
   condition: services.logging.alloy.enabled
-  version: 1.10.0
+  version: 1.16.0
   repository: file://charts/alloy
 - name: loki
   condition: services.logging.loki.enabled
@@ -54,7 +54,7 @@ dependencies:
   repository: file://charts/loki
 - name: cert-manager
   condition: services.certificates.cert-manager.enabled
-  version: v1.20.0
+  version: v1.21.3
   repository: file://charts/cert-manager
 - name: cert-manager-configs
   condition: services.certificates.cert-manager-configs.enabled
@@ -66,7 +66,7 @@ dependencies:
   repository: file://charts/qovery-cert-manager-webhook
 - name: metrics-server
   condition: services.observability.metrics-server.enabled
-  version: 3.13.0
+  version: 3.14.0
   repository: file://charts/metrics-server
 - name: qovery-cluster-agent
   condition: services.qovery.qovery-cluster-agent.enabled

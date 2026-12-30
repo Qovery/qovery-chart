@@ -86,3 +86,10 @@ rbac:
 admissionController:
   deploymentIdInjection:
     enabled: false
+
+# Direct shell and port-forward on one pod through the cluster's API (cluster setting k8s.api.pod_access.enabled).
+podAccess:
+  enabled: false
+  # The API server's own audiences: the token policy refuses a pod access token for any other.
+  apiServerAudiences:
+    - https://kubernetes.default.svc

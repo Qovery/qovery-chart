@@ -60,10 +60,17 @@ spec:
     http:
       streamIdleTimeout: "{{ $streamIdleTimeoutSeconds }}s"
   {{- end }}
+  {{- $caCertificates := list }}
   {{- with .Values.gateway.qoveryPublic.clientValidation }}
-    {{- with .caCertificates }}
-      {{- if gt (len .) 0 }}
+    {{- $caCertificates = .caCertificates | default list }}
+  {{- end }}
+  {{- $ecdhCurves := list }}
+  {{- with .Values.gateway.qoveryPublic.tls }}
+    {{- $ecdhCurves = .ecdhCurves | default list }}
+  {{- end }}
+  {{- if or $caCertificates $ecdhCurves }}
   tls:
+    {{- with $caCertificates }}
     clientValidation:
       caCertificateRefs:
       {{- range . }}
@@ -71,6 +78,11 @@ spec:
           name: {{ .name | quote }}
           namespace: {{ .namespace | quote }}
       {{- end }}
+    {{- end }}
+    {{- with $ecdhCurves }}
+    ecdhCurves:
+      {{- range . }}
+      - {{ . | quote }}
       {{- end }}
     {{- end }}
   {{- end }}

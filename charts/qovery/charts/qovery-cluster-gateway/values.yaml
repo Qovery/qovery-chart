@@ -1,3 +1,9 @@
+# HACK(QOV-2454): Pin the security image on the EnvoyProxy, which replaces controller defaults.
+# Avoid mergeType so unrelated controller settings are not inherited.
+# Qovery build of Envoy 1.39.5 on a distroless base with the fixed libc6 (CVE-2026-136270), pinned by digest.
+# Return to an upstream Envoy image once it ships libc6 >= 2.41-12+deb13u6: https://qovery.atlassian.net/browse/QOV-2454
+envoyImage: public.ecr.aws/r3m4q3r9/envoy:distroless-v1.39.5-2026-12-18T14-51-09@sha256:36d17c1e677d75062a367a8367efd77cde9e394e052369b91b2537e4350a230f
+
 dns:
   domain: ""
   cloudflareProxied: false
@@ -12,9 +18,13 @@ gateway:
     proxyProtocol:
       optional: true
     withUnderscoresAction: "DropHeader"
+    headers:
+      maxRequestHeadersCount: null
     xForwardedFor:
       numberTrustedHops: null
       trustedCIDRs: []
+    tls:
+      ecdhCurves: []
     timeout:
       http:
         streamIdleTimeoutSeconds: null
@@ -37,6 +47,9 @@ envoyProxy:
     provider:
       kubernetes:
         envoyDeployment:
+          container:
+            resources: {}
+          strategy: {}
           pod:
             affinity: {}
             topologySpreadConstraints:
